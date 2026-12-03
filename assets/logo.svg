@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <clipPath id="agm_badge_clip">
+      <rect x="8" y="8" width="112" height="112" rx="28"/>
+    </clipPath>
+    <linearGradient id="agm_bg" x1="16" y1="10" x2="114" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171E35"/>
+      <stop offset="52%" stop-color="#0C101E"/>
+      <stop offset="100%" stop-color="#070912"/>
+    </linearGradient>
+    <linearGradient id="agm_rim" x1="14" y1="12" x2="114" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.82"/>
+      <stop offset="38%" stop-color="#818CF8" stop-opacity="0.45"/>
+      <stop offset="72%" stop-color="#C084FC" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.72"/>
+    </linearGradient>
+    <radialGradient id="agm_ambient_blue" cx="0.32" cy="0.28" r="0.68">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#3186FF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#3186FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agm_ambient_violet" cx="0.76" cy="0.76" r="0.62">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#EA4335" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#EA4335" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="agm_orbit" x1="22" y1="22" x2="106" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5CC6FC"/>
+      <stop offset="45%" stop-color="#4285F4" stop-opacity="0.85"/>
+      <stop offset="80%" stop-color="#C084FC" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="agm_sweep" x1="64" y1="18" x2="104" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5CC6FC" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#5CC6FC" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="agm_star_clip">
+      <path d="M64 25C64 46.5 46.5 64 25 64C46.5 64 64 81.5 64 103C64 81.5 81.5 64 103 64C81.5 64 64 46.5 64 25Z"/>
+    </clipPath>
+    <radialGradient id="agm_g_blue" cx="0.78" cy="0.24" r="0.72">
+      <stop offset="0%" stop-color="#5CC6FC"/>
+      <stop offset="48%" stop-color="#3186FF"/>
+      <stop offset="100%" stop-color="#3186FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agm_g_red" cx="0.24" cy="0.26" r="0.68">
+      <stop offset="0%" stop-color="#FF6B5B"/>
+      <stop offset="52%" stop-color="#EA4335"/>
+      <stop offset="100%" stop-color="#EA4335" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agm_g_gold" cx="0.26" cy="0.78" r="0.68">
+      <stop offset="0%" stop-color="#FFE066"/>
+      <stop offset="54%" stop-color="#FBBC04"/>
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agm_g_violet" cx="0.76" cy="0.78" r="0.68">
+      <stop offset="0%" stop-color="#C084FC"/>
+      <stop offset="56%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agm_core_glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="42%" stop-color="#E0F2FE" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agm_beacon_halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.9"/>
+      <stop offset="45%" stop-color="#2DD4BF" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Obsidian prism squircle body -->
+  <g clip-path="url(#agm_badge_clip)">
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#agm_bg)"/>
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#agm_ambient_blue)"/>
+    <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#agm_ambient_violet)"/>
+
+    <!-- Radar sweep wedge -->
+    <path d="M64 64L64 20A44 44 0 0 1 102 42Z" fill="url(#agm_sweep)"/>
+
+    <!-- Top specular glass highlight -->
+    <path d="M24 11H104C112 11 117 16 117 24V28C96 19 32 19 11 28V24C11 16 16 11 24 11Z" fill="#FFFFFF" fill-opacity="0.09"/>
+  </g>
+
+  <!-- Luminous outer bevel -->
+  <rect x="9.5" y="9.5" width="109" height="109" rx="26.5" stroke="url(#agm_rim)" stroke-width="3"/>
+
+  <!-- Telemetry radar orbits -->
+  <circle cx="64" cy="64" r="42" stroke="#93C5FD" stroke-opacity="0.18" stroke-width="2" stroke-dasharray="4 6"/>
+  <path d="M27.6 43A42 42 0 0 1 95.5 36.2" stroke="url(#agm_orbit)" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M100.4 85A42 42 0 0 1 43 100.4" stroke="url(#agm_orbit)" stroke-width="3.2" stroke-linecap="round" stroke-opacity="0.82"/>
+
+  <!-- Star soft back-glow -->
+  <circle cx="64" cy="64" r="32" fill="url(#agm_core_glow)" opacity="0.45"/>
+
+  <!-- Antigravity prismatic 4-point star -->
+  <g clip-path="url(#agm_star_clip)">
+    <rect x="24" y="24" width="80" height="80" fill="#3186FF"/>
+    <circle cx="42" cy="40" r="44" fill="url(#agm_g_red)"/>
+    <circle cx="42" cy="88" r="44" fill="url(#agm_g_gold)"/>
+    <circle cx="88" cy="88" r="44" fill="url(#agm_g_violet)"/>
+    <circle cx="88" cy="40" r="46" fill="url(#agm_g_blue)"/>
+    <!-- Faceted crystal sheen -->
+    <path d="M64 25L64 64L25 64Z" fill="#FFFFFF" fill-opacity="0.22"/>
+    <path d="M64 25L103 64L64 64Z" fill="#FFFFFF" fill-opacity="0.09"/>
+  </g>
+  <path d="M64 25C64 46.5 46.5 64 25 64C46.5 64 64 81.5 64 103C64 81.5 81.5 64 103 64C81.5 64 64 46.5 64 25Z" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="1.6"/>
+
+  <!-- White-hot inner core -->
+  <path d="M64 48C64 56.8 56.8 64 48 64C56.8 64 64 71.2 64 80C64 71.2 71.2 64 80 64C71.2 64 64 56.8 64 48Z" fill="#FFFFFF" fill-opacity="0.92"/>
+
+  <!-- Live pulse beacon on upper-right orbit -->
+  <circle cx="95.5" cy="36.2" r="11" fill="url(#agm_beacon_halo)"/>
+  <circle cx="95.5" cy="36.2" r="4.8" fill="#34D399" stroke="#ECFDF5" stroke-width="1.8"/>
+</svg>

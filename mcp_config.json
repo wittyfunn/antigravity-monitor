@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "monitor": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/launcher.cjs"
+      ],
+      "env": {
+        "PYTHONUTF8": "1",
+        "PYTHONUNBUFFERED": "1"
+      }
+    }
+  }
+}

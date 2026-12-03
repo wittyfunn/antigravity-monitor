@@ -1,0 +1,12 @@
+{
+  "name": "antigravity-monitor",
+  "displayName": "Antigravity Monitor",
+  "version": "1.2.0",
+  "logo": "assets/logo.svg",
+  "description": "Real-time side-pane activity monitor & anti-freeze watchdog for Google Antigravity: live thinking/tool telemetry, token & compact gauge, red/green Git diff, and optional Mihomo zombie-stream auto-recovery. / 反重力原生实时监控面板与防卡死守护。",
+  "suggestedPrompts": [
+    "Open Antigravity Monitor to inspect live agent progress",
+    "打开反重力监控面板查看当前任务执行进度、Token 消耗与 Git 变更",
+    "Check context token usage, cache hit rate, and active tool timeline"
+  ]
+}

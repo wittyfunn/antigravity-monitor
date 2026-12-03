@@ -1,0 +1,32 @@
+{
+  "antigravity-live-telemetry": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node -e \"var f=require('fs'),p=require('path'),o=require('os'),e=process.env,h='';try{h=o.homedir()}catch(x){}for(var d of[e.PLUGIN_ROOT,e.AGY_PLUGIN_ROOT,h?p.join(h,'.gemini','config','plugins','antigravity-monitor'):'']){if(d){var s=p.resolve(d,'hook_telemetry.cjs');if(f.existsSync(s)){require(s);process.exit(0)}}}process.stdout.write('{}')\"",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node -e \"var f=require('fs'),p=require('path'),o=require('os'),e=process.env,h='';try{h=o.homedir()}catch(x){}for(var d of[e.PLUGIN_ROOT,e.AGY_PLUGIN_ROOT,h?p.join(h,'.gemini','config','plugins','antigravity-monitor'):'']){if(d){var s=p.resolve(d,'hook_telemetry.cjs');if(f.existsSync(s)){require(s);process.exit(0)}}}process.stdout.write('{}')\"",
+        "timeout": 5
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "node -e \"var f=require('fs'),p=require('path'),o=require('os'),e=process.env,h='';try{h=o.homedir()}catch(x){}for(var d of[e.PLUGIN_ROOT,e.AGY_PLUGIN_ROOT,h?p.join(h,'.gemini','config','plugins','antigravity-monitor'):'']){if(d){var s=p.resolve(d,'hook_telemetry.cjs');if(f.existsSync(s)){require(s);process.exit(0)}}}process.stdout.write('{}')\"",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node -e \"var f=require('fs'),p=require('path'),o=require('os'),e=process.env,h='';try{h=o.homedir()}catch(x){}for(var d of[e.PLUGIN_ROOT,e.AGY_PLUGIN_ROOT,h?p.join(h,'.gemini','config','plugins','antigravity-monitor'):'']){if(d){var s=p.resolve(d,'hook_telemetry.cjs');if(f.existsSync(s)){require(s);process.exit(0)}}}process.stdout.write('{}')\"",
+        "timeout": 5
+      }
+    ]
+  }
+}

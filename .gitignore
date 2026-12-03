@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / UI build deps (keep prebuilt ui/dist/monitor.html & docs/index.html for zero-build installs)
+ui/node_modules/
+ui/package-lock.json
+npm-debug.log*
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
