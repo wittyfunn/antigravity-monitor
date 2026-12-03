@@ -221,7 +221,7 @@ const demoMock = {
           tools: [
             {
               name: "edit_file",
-              summary: "edit_file order_service.py",
+              summary: "src/checkout/order_service.py",
               file_path: "src/checkout/order_service.py",
               status: "done",
               duration_sec: 0.42,
@@ -262,7 +262,7 @@ const demoMock = {
           tools: [
             {
               name: "read_file",
-              summary: "read_file webhook.py",
+              summary: "src/checkout/webhook.py",
               file_path: "src/checkout/webhook.py",
               status: "done",
               duration_sec: 0.12,
@@ -278,7 +278,10 @@ demoMock.details["demo-live-01"].session = demoMock.sessions[0];
 demoMock.details["demo-live-01"].subagents = [demoMock.sessions[1]];
 demoMock.details["demo-sub-02"].session = demoMock.sessions[1];
 
-const mockScript = "window.__AG_MONITOR_MOCK__=" + JSON.stringify(demoMock).replace(/<\/script/gi, "<\\/script") + ";";
+const mockScript =
+  "window.__AG_MONITOR_MOCK__=" +
+  JSON.stringify(demoMock).replace(/<\/script/gi, "<\\/script") +
+  ";(()=>{const m=window.__AG_MONITOR_MOCK__,n=Date.now();if(m&&m.sessions&&m.sessions[0]){m.sessions[0].phase_started_at=new Date(n-18e3).toISOString();m.sessions[0].updated_at=new Date(n).toISOString();}})();";
 const mockHash = createHash("sha256").update(mockScript).digest("base64");
 const demoHtml = wrapHtml({
   title: "Antigravity Monitor · Interactive Demo",
