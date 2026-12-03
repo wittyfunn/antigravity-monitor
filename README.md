@@ -11,7 +11,7 @@ Inspect live thinking turns, in-flight tools, task checklist progress, subagent 
 ## Highlights
 
 - **Real-Time Hybrid Telemetry (Zero Blocking)**: Lightweight lifecycle hooks (`SessionStart`, `PreInvocation`, `PostInvocation`, `Stop`) paired with `(mtime, size)`-cached `transcript.jsonl` parsing accurately distinguish **Thinking**, **Running Tools**, **Background / Subagent**, **Completed**, **Error**, and **Canceled** states without intercepting tool permission flows.
-- **Context Gauge + One-Click `/compact`**: Live context token meter with cache hit rate and customizable warning threshold (default `150k`). Click **Compact** to send `/compact` directly to the active chat (with accidental-click confirmation while running) or copy cleanly in global view.
+- **Context Gauge + One-Click `/compact` Copy**: Live context token meter with cache hit rate and customizable warning threshold (default `150k`). Click **Compact** to reliably copy `/compact` via dual-channel (native OS + browser) clipboard so you can paste & press Enter in chat to trigger Antigravity's native slash-command compaction.
 - **On-Demand Red/Green Git Diff**: Inspect both staged and unstaged changes (`git diff HEAD`) with syntax highlighting and one-click copy.
 - **Universal Anti-Freeze Watchdog (Proxy Optional)**:
   - **Works without any proxy**: The `Stop` hook automatically resumes sessions interrupted by unexpected network `EOF` / stream timeouts (up to 2 retries per turn; never overrides user cancellation or quota errors).

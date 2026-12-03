@@ -10,6 +10,8 @@ PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PLUGIN_ROOT))
 
 import session_reader  # noqa: E402
+import server  # noqa: E402
+from unittest import mock  # noqa: E402
 
 
 class AntigravityMonitorTests(unittest.TestCase):
@@ -241,9 +243,22 @@ class AntigravityMonitorTests(unittest.TestCase):
         tool_names = [t["name"] for t in responses[2]["result"]["tools"]]
         self.assertIn("open_antigravity_monitor", tool_names)
         self.assertIn("app_save_preferences", tool_names)
+        self.assertIn("app_copy_clipboard", tool_names)
         self.assertIn("<!doctype html>", responses[3]["result"]["contents"][0]["text"])
         self.assertEqual(responses[4]["result"]["structuredContent"]["prefs"]["accent_tone"], "iris")
         self.assertIn("prefs", responses[5]["result"]["structuredContent"])
+
+    def test_app_copy_clipboard_dispatch_and_validation(self):
+        with mock.patch.object(server, "copy_to_clipboard", return_value=(True, "mock")) as mocked:
+            res = server._call_tool({"name": "app_copy_clipboard", "arguments": {"text": "/compact"}})
+        mocked.assert_called_once_with("/compact")
+        self.assertTrue(res["structuredContent"]["ok"])
+        self.assertEqual(res["structuredContent"]["backend"], "mock")
+
+        with self.assertRaises(server.RpcError):
+            server._call_tool({"name": "app_copy_clipboard", "arguments": {"text": ""}})
+        with self.assertRaises(server.RpcError):
+            server._call_tool({"name": "app_copy_clipboard", "arguments": {"text": "x" * (server.MAX_CLIPBOARD_CHARS + 1)}})
 
 
 if __name__ == "__main__":

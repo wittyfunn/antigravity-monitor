@@ -331,9 +331,9 @@ pre, code { font-family: var(--mono); font-variant-ligatures: var(--fvl); font-f
   box-shadow: 0 0 12px -3px rgba(245, 188, 77, .42);
 }
 .compact-btn[data-urgent="true"]:hover { background: rgba(245, 188, 77, .24); }
-.compact-btn[data-confirm="true"] {
-  background: var(--crimson-soft); border-color: rgba(238, 103, 92, .55);
-  color: var(--crimson); font-weight: 650;
+.compact-btn[data-copied="true"] {
+  background: var(--emerald-soft); border-color: rgba(58, 210, 159, .55);
+  color: var(--emerald); font-weight: 650;
 }
 .compact-btn[data-busy="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
 

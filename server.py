@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -36,6 +40,8 @@ APP_META = {"ui": {"visibility": ["app"]}}
 WRITE_LOCK = threading.Lock()
 WATCHDOG_LOCK = threading.Lock()
 PREFS_LOCK = threading.Lock()
+CLIPBOARD_LOCK = threading.Lock()
+MAX_CLIPBOARD_CHARS = 200_000
 
 
 def tool(name, description, props, *, required=(), meta=APP_META):
@@ -72,6 +78,9 @@ WATCHDOG_ACTION_ARGS = {
     "proxy_group": {"type": "string"},
     "notify_desktop": {"type": "boolean"},
 }
+CLIPBOARD_ARGS = {
+    "text": {"type": "string"},
+}
 TOOLS = [
     tool("open_antigravity_monitor", "Open Antigravity Monitor live activity panel / 打开反重力实时工作监控面板", LIMIT, meta={
         "ui": {"resourceUri": URI},
@@ -86,6 +95,7 @@ TOOLS = [
     tool("app_save_preferences", "Persist monitor UI preferences locally", PREFS_SAVE_ARGS),
     tool("app_get_watchdog", "Read anti-freeze watchdog status and optional proxy link telemetry", {}),
     tool("app_watchdog_action", "Configure watchdog settings or trigger manual zombie connection recovery", WATCHDOG_ACTION_ARGS, required=("action",)),
+    tool("app_copy_clipboard", "Copy text reliably to the local OS clipboard for sandboxed UI frames", CLIPBOARD_ARGS, required=("text",)),
 ]
 TOOL_SCHEMAS = {entry["name"]: entry["inputSchema"] for entry in TOOLS}
 RESOURCE = {"uri": URI, "name": "Antigravity Monitor", "mimeType": MIME, "_meta": UI_META}
@@ -111,6 +121,117 @@ def _write(message) -> None:
     with WRITE_LOCK:
         sys.stdout.buffer.write(encoded)
         sys.stdout.buffer.flush()
+
+
+def _copy_windows_win32(text: str) -> tuple[bool, str]:
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.OpenClipboard.restype = ctypes.c_int
+    user32.EmptyClipboard.argtypes = []
+    user32.EmptyClipboard.restype = ctypes.c_int
+    user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+    user32.SetClipboardData.restype = ctypes.c_void_p
+    user32.CloseClipboard.argtypes = []
+    user32.CloseClipboard.restype = ctypes.c_int
+
+    kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalUnlock.restype = ctypes.c_int
+    kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalFree.restype = ctypes.c_void_p
+
+    raw = (text + "\x00").encode("utf-16-le")
+    hmem = kernel32.GlobalAlloc(0x0002, len(raw))  # GMEM_MOVEABLE
+    if not hmem:
+        return False, "GlobalAlloc failed"
+    ptr = kernel32.GlobalLock(hmem)
+    if not ptr:
+        kernel32.GlobalFree(hmem)
+        return False, "GlobalLock failed"
+    try:
+        ctypes.memmove(ptr, raw, len(raw))
+    finally:
+        kernel32.GlobalUnlock(hmem)
+
+    opened = False
+    for _ in range(4):
+        if user32.OpenClipboard(None):
+            opened = True
+            break
+        time.sleep(0.025)
+    if not opened:
+        kernel32.GlobalFree(hmem)
+        return False, "OpenClipboard busy"
+
+    try:
+        user32.EmptyClipboard()
+        # CF_UNICODETEXT = 13; on success Windows owns hmem
+        if not user32.SetClipboardData(13, hmem):
+            kernel32.GlobalFree(hmem)
+            return False, "SetClipboardData failed"
+        return True, "win32"
+    finally:
+        user32.CloseClipboard()
+
+
+def copy_to_clipboard(text: str) -> tuple[bool, str]:
+    with CLIPBOARD_LOCK:
+        if sys.platform == "win32":
+            try:
+                ok, backend = _copy_windows_win32(text)
+                if ok:
+                    return True, backend
+            except Exception:
+                pass
+            clip_bin = shutil.which("clip")
+            if clip_bin:
+                try:
+                    proc = subprocess.run(
+                        [clip_bin],
+                        input=text.encode("utf-16-le"),
+                        capture_output=True,
+                        timeout=3,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                    if proc.returncode == 0:
+                        return True, "clip"
+                except Exception:
+                    pass
+            return False, "windows clipboard unavailable"
+
+        if sys.platform == "darwin":
+            pbcopy = shutil.which("pbcopy")
+            if not pbcopy:
+                return False, "pbcopy not found"
+            try:
+                env = dict(os.environ)
+                env.setdefault("LANG", "en_US.UTF-8")
+                proc = subprocess.run([pbcopy], input=text.encode("utf-8"), capture_output=True, timeout=3, env=env)
+                return (proc.returncode == 0), ("pbcopy" if proc.returncode == 0 else "pbcopy failed")
+            except Exception as exc:
+                return False, str(exc)
+
+        candidates = [
+            (["wl-copy"], "wl-copy"),
+            (["xclip", "-selection", "clipboard"], "xclip"),
+            (["xsel", "--clipboard", "--input"], "xsel"),
+        ]
+        for cmd, label in candidates:
+            exe = shutil.which(cmd[0])
+            if not exe:
+                continue
+            try:
+                proc = subprocess.run([exe, *cmd[1:]], input=text.encode("utf-8"), capture_output=True, timeout=3)
+                if proc.returncode == 0:
+                    return True, label
+            except Exception:
+                continue
+        return False, "no clipboard tool found"
 
 
 def _session_list(limit: int) -> dict:
@@ -234,6 +355,13 @@ def _call_tool(params: dict) -> dict:
                 message = "Watchdog config saved"
             else:
                 raise RpcError(-32602, "Unsupported watchdog action")
+    elif name == "app_copy_clipboard":
+        text = args["text"]
+        if not text or len(text) > MAX_CLIPBOARD_CHARS:
+            raise RpcError(-32602, "text must be between 1 and 200000 characters")
+        ok, info = copy_to_clipboard(text)
+        data = {"ok": ok, "backend": info if ok else "", "error": "" if ok else info}
+        message = "Copied" if ok else "Clipboard unavailable"
     else:
         raise RpcError(-32602, "Unknown tool")
     return {"content": [{"type": "text", "text": message}], "structuredContent": data}

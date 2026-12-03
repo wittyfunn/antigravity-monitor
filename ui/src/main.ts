@@ -244,9 +244,8 @@ let searchText = '';
 let autoFollow = true;
 let showGit = false;
 let pollTimer: number | null = null;
-let canSendMessage = false;
 let compactBusy = false;
-let compactConfirmTimer: number | null = null;
+let compactFeedbackTimer: number | null = null;
 let noticeTimer: number | null = null;
 let inFlightPoll = false;
 let watchdogState: WatchdogState | null = null;
@@ -373,9 +372,10 @@ function applyStaticLabels() {
   pickerSearchEl.placeholder = t('searchCompactPlaceholder');
   filterAllLabelEl.textContent = t('filterAll');
   filterRunLabelEl.textContent = t('filterRunning');
-  if (!compactBusy && compactBtnEl.dataset.confirm !== 'true') {
+  if (!compactBusy && compactBtnEl.dataset.copied !== 'true') {
     compactLabelEl.textContent = t('compactBtn');
   }
+  compactBtnEl.title = t('compactTitleCopy');
   gitLabelEl.textContent = t('diffBtn');
   gitBtnEl.title = t('diffTitle');
   followLongEl.textContent = t('followLong');
@@ -504,7 +504,25 @@ function setNotice(text: string, tone: 'warn' | 'ok' = 'warn', autoHideMs = 0) {
   }
 }
 
+function pasteShortcutLabel(): string {
+  const plat = (typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent || '')) || '';
+  return /mac|iphone|ipad/i.test(plat) ? '⌘V' : 'Ctrl+V';
+}
+
 async function copyText(text: string): Promise<boolean> {
+  // Prefer native local OS clipboard via MCP server inside sandboxed iframes
+  if (!window.__AG_MONITOR_MOCK__) {
+    try {
+      const res = await app.callServerTool({
+        name: 'app_copy_clipboard',
+        arguments: { text },
+      });
+      const sc = (res as { structuredContent?: { ok?: boolean } }).structuredContent;
+      if (sc?.ok === true) return true;
+    } catch {
+      // Fall through to browser clipboard APIs
+    }
+  }
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -528,65 +546,39 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function resetCompactConfirm() {
-  if (compactConfirmTimer !== null) {
-    window.clearTimeout(compactConfirmTimer);
-    compactConfirmTimer = null;
+function clearCompactFeedback() {
+  if (compactFeedbackTimer !== null) {
+    window.clearTimeout(compactFeedbackTimer);
+    compactFeedbackTimer = null;
   }
-  delete compactBtnEl.dataset.confirm;
+  delete compactBtnEl.dataset.copied;
   if (!compactBusy) compactLabelEl.textContent = t('compactBtn');
 }
 
 async function triggerCompact() {
   if (compactBusy) return;
-  const cur = detail?.session || sessions.find((x) => x.session_id === selectedId) || null;
-
-  if (!canSendMessage && !window.__AG_MONITOR_MOCK__) {
-    const copied = await copyText('/compact');
-    setNotice(copied ? t('noticeGlobalCopied') : t('noticeGlobalHint'), 'warn', 6000);
-    return;
-  }
-
-  if (cur?.state === 'running' && compactBtnEl.dataset.confirm !== 'true') {
-    compactBtnEl.dataset.confirm = 'true';
-    compactLabelEl.textContent = t('compactConfirm');
-    setNotice(t('noticeConfirmRunning'), 'warn', 3500);
-    compactConfirmTimer = window.setTimeout(resetCompactConfirm, 3500);
-    return;
-  }
-
-  resetCompactConfirm();
   compactBusy = true;
   compactBtnEl.disabled = true;
   compactBtnEl.dataset.busy = 'true';
-  compactLabelEl.textContent = t('compactBusy');
 
   try {
-    if (window.__AG_MONITOR_MOCK__) {
-      await new Promise((r) => window.setTimeout(r, 350));
-      setNotice(t('noticeCompactMock'), 'ok', 3500);
-      return;
-    }
-    const res = await app.sendMessage({
-      role: 'user',
-      content: [{ type: 'text', text: '/compact' }],
-    });
-    if (res?.isError) {
-      const copied = await copyText('/compact');
-      setNotice(copied ? t('noticeCompactFallbackCopied') : t('noticeCompactFallback'), 'warn', 5000);
+    const copied = await copyText('/compact');
+    if (copied) {
+      if (compactFeedbackTimer !== null) window.clearTimeout(compactFeedbackTimer);
+      compactBtnEl.dataset.copied = 'true';
+      compactLabelEl.textContent = t('compactCopiedBtn');
+      compactFeedbackTimer = window.setTimeout(clearCompactFeedback, 2200);
+      setNotice(t('noticeCompactCopied', { shortcut: pasteShortcutLabel() }), 'ok', 5500);
     } else {
-      setNotice(t('noticeCompactSent'), 'ok', 4000);
-      window.setTimeout(() => void poll(true), 800);
+      setNotice(t('noticeCompactUnavailable'), 'warn', 6000);
     }
-  } catch (err) {
-    await copyText('/compact');
-    const msg = err instanceof Error ? err.message : String(err);
-    setNotice(t('noticeCompactFailed', { msg }), 'warn', 5000);
   } finally {
     compactBusy = false;
     compactBtnEl.disabled = false;
     delete compactBtnEl.dataset.busy;
-    compactLabelEl.textContent = t('compactBtn');
+    if (compactBtnEl.dataset.copied !== 'true') {
+      compactLabelEl.textContent = t('compactBtn');
+    }
   }
 }
 
@@ -849,7 +841,7 @@ function renderHeader(s: SessionSummary | null) {
     ctxChipEl.dataset.level = 'muted';
     compactBtnEl.dataset.urgent = 'false';
   }
-  compactBtnEl.title = canSendMessage ? t('compactTitleSend') : t('compactTitleCopy');
+  compactBtnEl.title = t('compactTitleCopy');
 }
 
 function registerCopy(id: string, text: string): string {
@@ -1363,7 +1355,6 @@ async function boot() {
   applyStaticLabels();
 
   if (window.__AG_MONITOR_MOCK__) {
-    canSendMessage = true;
     if (window.__AG_MONITOR_MOCK__.theme) hostTheme = window.__AG_MONITOR_MOCK__.theme;
     if (window.__AG_MONITOR_MOCK__.prism) prismTheme = window.__AG_MONITOR_MOCK__.prism;
     if (window.__AG_MONITOR_MOCK__.prefs) {
@@ -1383,8 +1374,6 @@ async function boot() {
 
   try {
     await app.connect();
-    const hostCaps = app.getHostCapabilities();
-    canSendMessage = Boolean(hostCaps?.message);
     const hostCtx = app.getHostContext();
     if (hostCtx?.theme) {
       hostTheme = hostCtx.theme === 'light' ? 'light' : 'dark';
