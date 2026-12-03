@@ -1,6 +1,6 @@
 # Antigravity Monitor（反重力监控）
 
-[English](README.md) · [在线交互预览 Demo](docs/index.html)
+[English](README.md) · [在线交互预览 Demo](https://wittyfunn.github.io/antigravity-monitor/)
 
 专为 **Google Antigravity**（桌面端 & CLI）打造的原生本地**实时工作监控面板 + 防卡死自愈守护**插件。
 
@@ -41,7 +41,7 @@
 ### Windows（PowerShell）
 
 ```powershell
-git clone https://github.com/<your-username>/antigravity-monitor.git
+git clone https://github.com/wittyfunn/antigravity-monitor.git
 cd antigravity-monitor
 .\scripts\install.ps1
 ```
@@ -55,7 +55,7 @@ cd antigravity-monitor
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/<your-username>/antigravity-monitor.git
+git clone https://github.com/wittyfunn/antigravity-monitor.git
 cd antigravity-monitor
 bash scripts/install.sh
 ```

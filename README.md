@@ -1,6 +1,6 @@
 # Antigravity Monitor
 
-[简体中文](README_ZH.md) · [Interactive Demo](docs/index.html)
+[简体中文](README_ZH.md) · [Interactive Demo](https://wittyfunn.github.io/antigravity-monitor/)
 
 A native, local-first **real-time activity monitor & anti-freeze watchdog** plugin for **Google Antigravity** (Desktop & CLI).
 
@@ -41,7 +41,7 @@ Prebuilt `ui/dist/monitor.html` is included in this repository so you do not nee
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/<your-username>/antigravity-monitor.git
+git clone https://github.com/wittyfunn/antigravity-monitor.git
 cd antigravity-monitor
 .\scripts\install.ps1
 ```
@@ -55,7 +55,7 @@ cd antigravity-monitor
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/<your-username>/antigravity-monitor.git
+git clone https://github.com/wittyfunn/antigravity-monitor.git
 cd antigravity-monitor
 bash scripts/install.sh
 ```
