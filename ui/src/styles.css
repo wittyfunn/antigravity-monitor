@@ -285,6 +285,12 @@ pre, code { font-family: var(--mono); font-variant-ligatures: var(--fvl); font-f
   background: var(--panel-bg); border-bottom: 1px solid var(--border);
   backdrop-filter: blur(14px);
 }
+.header-identity { min-width: 0; display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; }
+.compact-brand { display: none; align-items: center; gap: 9px; min-width: 0; }
+.compact-prism { width: 26px; height: 26px; flex: 0 0 26px; }
+.compact-prism .prism-core { width: 19px; height: 19px; }
+.compact-prism .prism-core svg { width: 13px; height: 13px; }
+.compact-brand-text { display: flex; align-items: center; min-width: 0; }
 .thread-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .thread-title { font-size: 13.5px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thread-sub { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -780,6 +786,17 @@ pre, code { font-family: var(--mono); font-variant-ligatures: var(--fvl); font-f
     flex-direction: column; align-items: stretch; gap: 6px;
     padding: 8px 12px; min-height: auto;
   }
+  .header-identity {
+    display: grid; grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 9px; row-gap: 2px; align-items: center;
+  }
+  .compact-brand { display: contents; }
+  .compact-prism { grid-column: 1; grid-row: 1 / span 2; width: 28px; height: 28px; }
+  .compact-prism .prism-core { width: 21px; height: 21px; }
+  .compact-prism .prism-core svg { width: 14px; height: 14px; }
+  .compact-brand-text { grid-column: 2; grid-row: 1; }
+  .thread-meta { grid-column: 2; grid-row: 2; }
+  .thread-title { display: none; }
   .header-controls {
     width: 100%; flex-wrap: wrap; justify-content: flex-start; gap: 4px;
   }

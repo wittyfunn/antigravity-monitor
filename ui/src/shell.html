@@ -70,7 +70,28 @@
 
   <section class="main-pane">
     <header class="top-header">
-      <div id="thread-meta" class="thread-meta"></div>
+      <div class="header-identity">
+        <div class="compact-brand">
+          <div class="brand-prism compact-prism" aria-hidden="true">
+            <span class="prism-ring"></span>
+            <span class="prism-core">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <g clip-path="url(#agStarClip)">
+                  <rect width="24" height="24" fill="#4285F4"/>
+                  <circle cx="4" cy="4" r="14" fill="url(#agRed)"/>
+                  <circle cx="4" cy="20" r="14" fill="url(#agYellow)"/>
+                  <circle cx="20" cy="20" r="13.5" fill="url(#agGreen)"/>
+                  <circle cx="20" cy="4" r="14" fill="url(#agBlue)"/>
+                </g>
+              </svg>
+            </span>
+          </div>
+          <div class="compact-brand-text">
+            <span class="brand-title">Antigravity<span class="brand-badge"><i class="brand-live-dot" aria-hidden="true"></i>LIVE</span></span>
+          </div>
+        </div>
+        <div id="thread-meta" class="thread-meta"></div>
+      </div>
       <div class="header-controls">
         <button id="ctx-chip" class="ctx-chip" type="button" data-level="muted">
           <span class="ctx-label">CTX</span>
