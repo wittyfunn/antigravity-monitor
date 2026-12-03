@@ -718,7 +718,14 @@ class WatchdogEngine:
             "last_break_at": st.get("last_break_at") or None,
         }
 
-    def _scan_thinking_sessions(self, now: float, cfg: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    def _scan_thinking_sessions(
+        self,
+        now: float,
+        cfg: dict[str, Any],
+        *,
+        proxy_ok: bool = False,
+        downlink_idle: float = 0.0,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         ld = live_dir()
         if not ld.is_dir():
             return [], []
@@ -726,6 +733,9 @@ class WatchdogEngine:
         stalled: list[dict[str, Any]] = []
         stall_thr = float(cfg["stall_threshold_sec"])
         dl_thr = float(cfg["downlink_idle_sec"])
+        # When Mihomo telemetry is active, only mark stalled if downlink is genuinely idle
+        # so long streaming code generations (downlink actively growing) never trigger false red alarms.
+        downlink_stalled = (not proxy_ok) or (downlink_idle >= dl_thr)
 
         for fp in sorted(ld.glob("*.json")):
             try:
@@ -751,7 +761,11 @@ class WatchdogEngine:
             if not waiting_sse:
                 continue
             turn_key = f"{cid}:{rec.get('turn_started_at') or ''}:{rec.get('invocation_num') or 0}"
-            is_stalled = thinking_sec >= stall_thr and (not tpath.is_file() or transcript_idle >= dl_thr)
+            is_stalled = (
+                thinking_sec >= stall_thr
+                and (not tpath.is_file() or transcript_idle >= dl_thr)
+                and downlink_stalled
+            )
             info = {
                 "conversation_id": cid,
                 "thinking_sec": round(thinking_sec, 1),
@@ -824,7 +838,12 @@ class WatchdogEngine:
                 proxy_error = _safe_proxy_error(exc)
 
         downlink_idle, total_ul, total_dl = self._update_conn_tracker(conns, ts)
-        thinking_sessions, stalled_sessions = self._scan_thinking_sessions(ts, cfg)
+        thinking_sessions, stalled_sessions = self._scan_thinking_sessions(
+            ts,
+            cfg,
+            proxy_ok=proxy_ok,
+            downlink_idle=downlink_idle,
+        )
         monitor_busy, recent_errors = _inspect_ls_log_signals(ts)
 
         action_taken = ""
@@ -867,10 +886,29 @@ class WatchdogEngine:
                     if cfg.get("notify_desktop"):
                         _notify_desktop("Antigravity Watchdog Auto-Recovery", msg)
 
+        disk_st = read_state()
+        disk_stats = disk_st.get("stats") if isinstance(disk_st.get("stats"), dict) else {}
+        for stat_key in ("auto_breaks", "manual_breaks", "stop_continues"):
+            disk_val = int(disk_stats.get(stat_key) or 0)
+            if disk_val > self._stats[stat_key]:
+                self._stats[stat_key] = disk_val
+        disk_last = disk_stats.get("last_break_at")
+        if isinstance(disk_last, str) and disk_last:
+            cur_last = self._stats.get("last_break_at")
+            if not cur_last or (parse_iso(disk_last) or 0.0) > (parse_iso(cur_last) or 0.0):
+                self._stats["last_break_at"] = disk_last
+
         recent_events = load_recent_events(20)
-        stop_cnt = sum(1 for e in recent_events if e.get("kind") == "stop_continue")
-        if stop_cnt > self._stats["stop_continues"]:
-            self._stats["stop_continues"] = stop_cnt
+        for ev_kind, stat_key in (("manual_break", "manual_breaks"), ("stop_continue", "stop_continues")):
+            cnt = sum(1 for e in recent_events if e.get("kind") == ev_kind)
+            if cnt > self._stats[stat_key]:
+                self._stats[stat_key] = cnt
+        for ev in reversed(recent_events):
+            if ev.get("kind") in ("auto_break", "manual_break") and isinstance(ev.get("ts"), str):
+                cur_last = self._stats.get("last_break_at")
+                if not cur_last or (parse_iso(ev["ts"]) or 0.0) > (parse_iso(cur_last) or 0.0):
+                    self._stats["last_break_at"] = ev["ts"]
+                break
 
         status_level = "ok"
         if not cfg["enabled"]:

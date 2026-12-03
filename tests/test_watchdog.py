@@ -197,9 +197,16 @@ class WatchdogTests(unittest.TestCase):
         eng.tick(now=t0, write_disk=False)
         cli.conns[0]["download"] = 250
         eng.tick(now=t0 + 50, write_disk=False)
+        # Long streaming response (> stall_threshold_sec & > downlink_idle_sec) with active downlink
+        # must stay green ("ok") and never flag stalled/danger.
+        cli.conns[0]["download"] = 900
         snap = eng.tick(now=t0 + 90, write_disk=False)
         self.assertEqual(cli.closed_ids, [])
         self.assertEqual(snap["action_taken"], "")
+        self.assertEqual(snap["status_level"], "ok")
+        self.assertEqual(snap["stalled_count"], 0)
+        self.assertEqual(len(snap["thinking_sessions"]), 1)
+        self.assertFalse(snap["thinking_sessions"][0]["stalled"])
 
         self._write_transcript(
             cid,
@@ -260,15 +267,24 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(cli.closed_ids, ["c-dead-1", "c-dead-2"])
 
     def test_manual_break_connections(self):
+        t0 = 1_760_000_000.0
         cli = FakeMihomoClient()
         cli.conns = [
             {"id": "c-m1", "host": "daily-cloudcode-pa.googleapis.com", "upload": 100, "download": 200},
             {"id": "c-m2", "host": "daily-cloudcode-pa.googleapis.com", "upload": 300, "download": 400},
         ]
+        eng = watchdog.WatchdogEngine(client=cli)
+        eng.tick(now=t0, write_disk=True)
+
         res = watchdog.manual_break_connections(client=cli)
         self.assertTrue(res["ok"])
         self.assertEqual(res["closed"], 2)
         self.assertEqual(cli.closed_ids, ["c-m1", "c-m2"])
+
+        # Subsequent daemon ticks must preserve manual_breaks & last_break_at instead of resetting to 0
+        snap_after = eng.tick(now=t0 + 5, write_disk=True)
+        self.assertEqual(snap_after["stats"]["manual_breaks"], 1)
+        self.assertIsNotNone(snap_after["stats"]["last_break_at"])
 
     def test_stop_hook_auto_continue_for_network_errors_only(self):
         cid = "conv-stop-04"
