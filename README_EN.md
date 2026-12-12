@@ -181,6 +181,15 @@ Antigravity's MCP App `app.sendMessage()` injects plain text into the conversati
 </details>
 
 <details>
+<summary><b>Frequent EOF / Model Unavailable during 30–60s thinking? Why no built-in MITM keep-alive proxy?</b></summary>
+
+- **Root-cause separation**: Mihomo zombie recovery targets silent half-open dead sockets (default 120s+ 0B downlink), while the `Stop` hook resumes after a dropped stream. If your proxy node drops idle connections after 20–75s during deep thinking, Monitor surfaces a "Suspected short-idle EOF" diagnostic hint in the watchdog drawer—consider raising your node's `connIdle` (≥300s), switching nodes, or using an external keep-alive launcher.
+- **Zero-MITM boundary**: To preserve our strict "100% local read-only observability, zero TLS interception, no custom CA" security promise, Antigravity Monitor deliberately does not bundle a local MITM proxy.
+- **External gateway coexistence guard**: When Antigravity is launched with `AGY_LLM_GATEWAY_PROXY_URL`, Monitor detects the config clue and automatically mutes Mihomo auto-break by default (keeping `Stop` auto-resume active) so shared multiplexed HTTP/2 streams are never interrupted.
+
+</details>
+
+<details>
 <summary><b>Security & Privacy Guarantees</b></summary>
 
 - **100% Local**: Zero external network calls or analytics; all state lives under `~/.gemini/antigravity-monitor/`.
@@ -198,7 +207,7 @@ Antigravity's MCP App `app.sendMessage()` injects plain text into the conversati
 # 1. Build single-file UI bundle (ui/dist/monitor.html) & GitHub Pages demo (docs/index.html)
 cd ui && npm install && npm run build
 
-# 2. Run unit test suite (14 tests)
+# 2. Run unit test suite (18 tests)
 cd .. && python -m unittest discover -s tests -p "test_*.py" -v
 
 # 3. Verify launcher & plugin health

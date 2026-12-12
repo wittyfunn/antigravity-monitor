@@ -181,6 +181,15 @@ flowchart LR
 </details>
 
 <details>
+<summary><b>长思考 30–60 秒频繁报 EOF / Model Unavailable 怎么办？为什么不内置本地 MITM 保活代理？</b></summary>
+
+- **成因区分**：Watchdog 的 Mihomo 破僵针对的是「彻底卡死不报错」的半开僵尸连接（默认 120s+ 0B 下行），而 `Stop` 钩子是在断流后自动续跑。如果模型深度思考仅 20–75 秒就频繁被中转节点因空闲超时踢断（EOF），Monitor 会在守护抽屉给出「疑似短空闲断流」诊断提示，建议优先调大自建节点 `connIdle`（≥300s）或切换稳定节点。
+- **不内置 MITM 代理**：为守住本插件「100% 本地只读透视、零流量解密、不注入自签 CA」的安全边界，我们不内置本地 TLS MITM 保活代理。
+- **外置保活代理兼容互斥**：如果你通过外部 HTTP/2 保活启动器（配置了 `AGY_LLM_GATEWAY_PROXY_URL`）运行 Antigravity，Monitor 会自动识别该配置线索并默认暂停 Mihomo 自动破僵（仅保留 `Stop` 断流续跑），避免误杀共享 HTTP/2 连接池里的并发会话。
+
+</details>
+
+<details>
 <summary><b>安全与隐私承诺</b></summary>
 
 - **100% 本地闭环**：零遥测上报，所有会话、状态和偏好仅存放在本机 `~/.gemini/antigravity-monitor/`。
@@ -198,7 +207,7 @@ flowchart LR
 # 1. 构建单文件前端包（ui/dist/monitor.html）与在线 Demo（docs/index.html）
 cd ui && npm install && npm run build
 
-# 2. 运行全套单元测试（14 项）
+# 2. 运行全套单元测试（18 项）
 cd .. && python -m unittest discover -s tests -p "test_*.py" -v
 
 # 3. 执行健康自检

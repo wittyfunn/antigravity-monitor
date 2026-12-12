@@ -222,7 +222,7 @@ class AntigravityMonitorTests(unittest.TestCase):
         self.assertEqual(doc.returncode, 0, doc.stderr + doc.stdout)
         doc_json = json.loads(doc.stdout)
         self.assertTrue(doc_json["ok"])
-        self.assertEqual(doc_json["version"], "1.2.0")
+        self.assertEqual(doc_json["version"], "1.2.1")
         self.assertGreater(doc_json["ui_bundle"]["bytes"], 10000)
 
         requests = [
@@ -239,7 +239,7 @@ class AntigravityMonitorTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         responses = {json.loads(line)["id"]: json.loads(line) for line in proc.stdout.strip().splitlines()}
-        self.assertEqual(responses[1]["result"]["serverInfo"]["version"], "1.2.0")
+        self.assertEqual(responses[1]["result"]["serverInfo"]["version"], "1.2.1")
         tool_names = [t["name"] for t in responses[2]["result"]["tools"]]
         self.assertIn("open_antigravity_monitor", tool_names)
         self.assertIn("app_save_preferences", tool_names)

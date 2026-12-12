@@ -31,7 +31,7 @@ from watchdog import (
 )
 
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 URI = "ui://antigravity-monitor/monitor.html"
 MIME = "text/html;profile=mcp-app"
 UI_META = {"ui": {"prefersBorder": False}}
@@ -77,6 +77,7 @@ WATCHDOG_ACTION_ARGS = {
     "clear_secret": {"type": "boolean"},
     "proxy_group": {"type": "string"},
     "notify_desktop": {"type": "boolean"},
+    "respect_external_gateway": {"type": "boolean"},
 }
 CLIPBOARD_ARGS = {
     "text": {"type": "string"},
@@ -341,6 +342,8 @@ def _call_tool(params: dict) -> dict:
                     patch["proxy_group"] = args["proxy_group"]
                 if "notify_desktop" in args:
                     patch["notify_desktop"] = args["notify_desktop"]
+                if "respect_external_gateway" in args:
+                    patch["respect_external_gateway"] = args["respect_external_gateway"]
                 if "threshold_sec" in args:
                     thr = args["threshold_sec"]
                     if not 35 <= thr <= 300:

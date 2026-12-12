@@ -75,7 +75,14 @@ class WatchdogTests(unittest.TestCase):
             "ANTIGRAVITY_LS_LOG": str(self.ls_log),
             "ANTIGRAVITY_WATCHDOG_NO_AUTOSPAWN": "1",
         }
-        self._old_env = {k: os.environ.get(k) for k in self.env_patch}
+        self._cleared_env_keys = (
+            "AGY_LLM_GATEWAY_PROXY_URL",
+            "AGY_LLM_GATEWAY_CA_CERT",
+            "AGY_CA_CERT",
+        )
+        self._old_env = {k: os.environ.get(k) for k in (*self.env_patch.keys(), *self._cleared_env_keys)}
+        for k in self._cleared_env_keys:
+            os.environ.pop(k, None)
         os.environ.update(self.env_patch)
         watchdog.save_config({
             "enabled": True,
@@ -374,12 +381,14 @@ class WatchdogTests(unittest.TestCase):
                         "proxy_mode": "disabled",
                         "controller_secret": "my-secret-123",
                         "threshold_sec": 150,
+                        "respect_external_gateway": False,
                     },
                 },
             })
             cfg = r2["structuredContent"]["watchdog"]["config"]
             self.assertEqual(cfg["proxy_mode"], "disabled")
             self.assertEqual(cfg["stall_threshold_sec"], 150)
+            self.assertFalse(cfg["respect_external_gateway"])
             self.assertTrue(cfg["has_secret"])
             self.assertNotIn("controller_secret", cfg)
             self.assertEqual(r2["structuredContent"]["watchdog"]["status_level"], "standby")
@@ -391,6 +400,130 @@ class WatchdogTests(unittest.TestCase):
                 proc.stderr.close()
             proc.wait(timeout=10)
             self.assertEqual(proc.returncode, 0, err_text)
+
+    def test_external_gateway_clue_mutes_auto_break_and_warns_manual_break(self):
+        t0 = 1_760_000_000.0
+        cid = "conv-ext-gw-01"
+        tpath = self._write_transcript(cid, [{"type": "USER_INPUT", "status": "DONE"}], mtime=t0)
+        self._write_live_thinking(cid, t0, tpath)
+
+        os.environ["AGY_LLM_GATEWAY_PROXY_URL"] = "http://user:secret@127.0.0.1:18765/proxy?token=xyz"
+        os.environ["AGY_CA_CERT"] = "/tmp/local-ca.pem"
+
+        cli = FakeMihomoClient()
+        cli.conns = [{"id": "c-h2-pool", "host": "daily-cloudcode-pa.googleapis.com", "upload": 4096, "download": 512}]
+        eng = watchdog.WatchdogEngine(client=cli)
+
+        eng.tick(now=t0, write_disk=False)
+        snap = eng.tick(now=t0 + 90, write_disk=False)
+        ext = snap["external_gateway"]
+        self.assertTrue(ext["detected"])
+        self.assertEqual(ext["proxy_hint"], "http://127.0.0.1:18765")
+        self.assertTrue(ext["has_custom_ca"])
+        self.assertEqual(ext["source"], "env")
+        self.assertTrue(ext["auto_break_muted"])
+        self.assertEqual(cli.closed_ids, [])
+        self.assertEqual(snap["status_level"], "ok")
+
+        res = watchdog.manual_break_connections(client=cli)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["closed"], 1)
+        self.assertIn("http://127.0.0.1:18765", res["message"])
+        self.assertIn("concurrent streams", res["message"])
+
+        # Disabling the coexistence guard restores auto-break behavior
+        watchdog.save_config({"respect_external_gateway": False})
+        cli.conns = [{"id": "c-h2-pool-2", "host": "daily-cloudcode-pa.googleapis.com", "upload": 4096, "download": 512}]
+        eng2 = watchdog.WatchdogEngine(client=cli)
+        eng2.tick(now=t0, write_disk=False)
+        snap2 = eng2.tick(now=t0 + 90, write_disk=False)
+        self.assertFalse(snap2["external_gateway"]["auto_break_muted"])
+        self.assertEqual(cli.closed_ids, ["c-h2-pool", "c-h2-pool-2"])
+
+    def test_external_gateway_clue_detected_from_hook_session_file(self):
+        cid = "conv-hook-gw-01"
+        env = os.environ.copy()
+        env.update(self.env_patch)
+        env["AGY_LLM_GATEWAY_PROXY_URL"] = "http://secret:pass@127.0.0.1:18765/v1?a=1"
+        env["AGY_LLM_GATEWAY_CA_CERT"] = "C:\\temp\\ca.pem"
+        proc = subprocess.run(
+            ["node", str(PLUGIN_ROOT / "hook_telemetry.cjs")],
+            input=json.dumps({"hookEventName": "PreInvocation", "conversationId": cid}),
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=10,
+            encoding="utf-8",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+        # Sidecar process itself has no AGY_LLM_GATEWAY_PROXY_URL in os.environ
+        cli = FakeMihomoClient()
+        eng = watchdog.WatchdogEngine(client=cli)
+        snap = eng.tick(write_disk=False)
+        self.assertTrue(snap["external_gateway"]["detected"])
+        self.assertEqual(snap["external_gateway"]["proxy_hint"], "http://127.0.0.1:18765")
+        self.assertTrue(snap["external_gateway"]["has_custom_ca"])
+        self.assertEqual(snap["external_gateway"]["source"], "session")
+        self.assertTrue(snap["external_gateway"]["auto_break_muted"])
+
+        # A newer session without the gateway env clears the stale clue
+        cid2 = "conv-hook-gw-02"
+        rec = json.loads((self.live / f"{cid}.json").read_text(encoding="utf-8"))
+        rec["updated_at"] = self._iso(1_760_000_000.0)
+        (self.live / f"{cid}.json").write_text(json.dumps(rec), encoding="utf-8")
+        self._run_hook({"hookEventName": "PreInvocation", "conversationId": cid2})
+        snap2 = eng.tick(write_disk=False)
+        self.assertFalse(snap2["external_gateway"]["detected"])
+
+    def test_short_idle_eof_diagnosis_thresholds(self):
+        t_now = 1_760_000_500.0
+        # 1 short-idle EOF alone must NOT trigger suspected_short_idle
+        events_single = [
+            {"ts": self._iso(t_now - 60), "kind": "stop_continue", "conversation_id": "c1", "phase_elapsed_sec": 34.2},
+            {"ts": self._iso(t_now - 50), "kind": "net_eof", "conversation_id": "c1", "phase_elapsed_sec": 5.0},
+            {"ts": self._iso(t_now - 40), "kind": "net_eof", "conversation_id": "c1", "phase_elapsed_sec": 120.0},
+        ]
+        diag1 = watchdog._analyze_short_idle_eof(events_single, t_now)
+        self.assertFalse(diag1["suspected_short_idle"])
+        self.assertEqual(diag1["short_idle_eof_count_30m"], 1)
+        self.assertEqual(diag1["recent_eof_count_30m"], 3)
+
+        # >=2 short-idle EOFs within 30m (20s-75s) triggers diagnosis
+        events_multi = [
+            {"ts": self._iso(t_now - 300), "kind": "stop_continue", "conversation_id": "c1", "phase_elapsed_sec": 31.5},
+            {"ts": self._iso(t_now - 120), "kind": "net_eof", "conversation_id": "c2", "phase_elapsed_sec": 58.7},
+            {"ts": self._iso(t_now - 2400), "kind": "net_eof", "conversation_id": "c3", "phase_elapsed_sec": 35.0},
+        ]
+        diag2 = watchdog._analyze_short_idle_eof(events_multi, t_now)
+        self.assertTrue(diag2["suspected_short_idle"])
+        self.assertEqual(diag2["short_idle_eof_count_30m"], 2)
+        self.assertEqual(diag2["recent_eof_count_30m"], 2)
+        self.assertEqual(diag2["affected_sessions"], 2)
+        self.assertEqual(diag2["last_phase_sec"], 58.7)
+
+    def test_hook_records_phase_elapsed_and_net_eof_after_retry_cap(self):
+        cid = "conv-short-eof-hook"
+        self._run_hook({"hookEventName": "PreInvocation", "conversationId": cid})
+        # Backdate phase_started_at by 38 seconds so Stop computes ~38s elapsed
+        live_file = self.live / f"{cid}.json"
+        rec = json.loads(live_file.read_text(encoding="utf-8"))
+        rec["phase_started_at"] = self._iso(dt.datetime.now(dt.timezone.utc).timestamp() - 38.0)
+        rec["auto_continue_count"] = 2
+        live_file.write_text(json.dumps(rec), encoding="utf-8")
+
+        out = self._run_hook({
+            "hookEventName": "Stop",
+            "conversationId": cid,
+            "terminationReason": "ERROR",
+            "error": "stream reading error: unexpected EOF",
+        })
+        self.assertEqual(out, {})
+        evs = watchdog.load_recent_events(10)
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0]["kind"], "net_eof")
+        self.assertGreaterEqual(evs[0]["phase_elapsed_sec"], 30.0)
+        self.assertLessEqual(evs[0]["phase_elapsed_sec"], 50.0)
 
 
 if __name__ == "__main__":

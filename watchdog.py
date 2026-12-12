@@ -56,6 +56,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "max_stop_retries": 2,
     "break_cooldown_sec": 45,
     "notify_desktop": True,
+    "respect_external_gateway": True,
     "proxy_mode": "auto",  # auto | custom | disabled
     "controller_url": "",
     "controller_secret": "",
@@ -261,6 +262,117 @@ def _normalize_controller_url(raw: Any) -> str:
     return f"http://{netloc}"[:200]
 
 
+def _sanitize_gateway_proxy_hint(raw: Any) -> str:
+    """Redact an external gateway proxy URL down to scheme://host[:port] with no credentials/path/query."""
+    if not isinstance(raw, str):
+        return ""
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", "", raw).strip()
+    if not cleaned:
+        return ""
+    candidate = cleaned if "://" in cleaned else f"http://{cleaned}"
+    try:
+        parsed = urllib.parse.urlsplit(candidate)
+    except ValueError:
+        return ""
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https", "socks5", "socks4", "socks"):
+        return ""
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return ""
+    try:
+        port = parsed.port
+    except ValueError:
+        return ""
+    if port is not None and not (1 <= port <= 65535):
+        return ""
+    netloc = f"[{host}]" if ":" in host else host
+    if port is not None:
+        netloc = f"{netloc}:{port}"
+    return f"{scheme}://{netloc}"[:120]
+
+
+def _detect_external_gateway_clue(now: float, cfg: dict[str, Any]) -> dict[str, Any]:
+    """Detect whether Antigravity is configured with an external gateway proxy (config clue only)."""
+    env_hint = _sanitize_gateway_proxy_hint(os.environ.get("AGY_LLM_GATEWAY_PROXY_URL") or "")
+    env_ca = bool(
+        (os.environ.get("AGY_LLM_GATEWAY_CA_CERT") or "").strip()
+        or (os.environ.get("AGY_CA_CERT") or "").strip()
+    )
+    proxy_hint = env_hint
+    has_ca = env_ca
+    source = "env" if env_hint else ""
+
+    if not proxy_hint:
+        ld = live_dir()
+        if ld.is_dir():
+            newest_ts = -1.0
+            for fp in ld.glob("*.json"):
+                try:
+                    rec = json.loads(fp.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(rec, dict):
+                    continue
+                upd = parse_iso(rec.get("updated_at"))
+                if upd is None or (now - upd) > 1800.0 or upd < newest_ts:
+                    continue
+                hint = _sanitize_gateway_proxy_hint(rec.get("external_gateway_proxy") or "")
+                newest_ts = upd
+                if hint:
+                    proxy_hint = hint
+                    has_ca = bool(rec.get("external_gateway_has_ca"))
+                    source = "session"
+                else:
+                    proxy_hint = ""
+                    has_ca = False
+                    source = ""
+
+    detected = bool(proxy_hint)
+    auto_break_muted = bool(detected and cfg.get("respect_external_gateway", True))
+    return {
+        "detected": detected,
+        "proxy_hint": proxy_hint,
+        "has_custom_ca": has_ca,
+        "source": source,
+        "auto_break_muted": auto_break_muted,
+    }
+
+
+def _analyze_short_idle_eof(events: list[dict[str, Any]], now: float) -> dict[str, Any]:
+    """Aggregate recent network EOFs to surface suspected short-idle proxy timeouts without over-claiming."""
+    window_sec = 1800.0
+    recent_eof = 0
+    short_idle_eof = 0
+    sessions: set[str] = set()
+    last_phase_sec: float | None = None
+
+    for ev in events:
+        if ev.get("kind") not in ("stop_continue", "net_eof"):
+            continue
+        ts = parse_iso(ev.get("ts"))
+        if ts is None or not (0.0 <= (now - ts) <= window_sec):
+            continue
+        recent_eof += 1
+        elapsed = ev.get("phase_elapsed_sec")
+        if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool):
+            sec = float(elapsed)
+            if 20.0 <= sec <= 75.0:
+                short_idle_eof += 1
+                last_phase_sec = round(sec, 1)
+                cid = ev.get("conversation_id")
+                if isinstance(cid, str) and cid:
+                    sessions.add(cid)
+
+    return {
+        "suspected_short_idle": short_idle_eof >= 2,
+        "short_idle_eof_count_30m": short_idle_eof,
+        "recent_eof_count_30m": recent_eof,
+        "affected_sessions": len(sessions),
+        "last_phase_sec": last_phase_sec,
+    }
+
+
 def load_config() -> dict[str, Any]:
     raw: dict[str, Any] = {}
     p = config_path()
@@ -272,7 +384,7 @@ def load_config() -> dict[str, Any]:
         except (OSError, ValueError):
             pass
     cfg = dict(DEFAULT_CONFIG)
-    for k in ("enabled", "auto_break_zombie", "auto_continue_on_error"):
+    for k in ("enabled", "auto_break_zombie", "auto_continue_on_error", "respect_external_gateway"):
         if isinstance(raw.get(k), bool):
             cfg[k] = raw[k]
     if isinstance(raw.get("notify_desktop"), bool):
@@ -845,11 +957,13 @@ class WatchdogEngine:
             downlink_idle=downlink_idle,
         )
         monitor_busy, recent_errors = _inspect_ls_log_signals(ts)
+        ext_gw = _detect_external_gateway_clue(ts, cfg)
 
         action_taken = ""
         if (
             cfg["enabled"]
             and cfg["auto_break_zombie"]
+            and not ext_gw["auto_break_muted"]
             and proxy_ok
             and stalled_sessions
             and not monitor_busy
@@ -898,7 +1012,9 @@ class WatchdogEngine:
             if not cur_last or (parse_iso(disk_last) or 0.0) > (parse_iso(cur_last) or 0.0):
                 self._stats["last_break_at"] = disk_last
 
-        recent_events = load_recent_events(20)
+        recent_events_all = load_recent_events(60)
+        eof_diagnosis = _analyze_short_idle_eof(recent_events_all, ts)
+        recent_events = recent_events_all[-20:]
         for ev_kind, stat_key in (("manual_break", "manual_breaks"), ("stop_continue", "stop_continues")):
             cnt = sum(1 for e in recent_events if e.get("kind") == ev_kind)
             if cnt > self._stats[stat_key]:
@@ -916,9 +1032,9 @@ class WatchdogEngine:
         elif not proxy_ok:
             # Graceful standby for direct/non-Mihomo users instead of alarming red error
             status_level = "offline" if cfg.get("proxy_mode") == "custom" else "standby"
-        elif stalled_sessions:
+        elif stalled_sessions and not ext_gw["auto_break_muted"]:
             status_level = "danger"
-        elif thinking_sessions and downlink_idle >= float(cfg["downlink_idle_sec"]) * 0.5:
+        elif thinking_sessions and not ext_gw["auto_break_muted"] and downlink_idle >= float(cfg["downlink_idle_sec"]) * 0.5:
             status_level = "warn"
 
         snapshot = {
@@ -942,6 +1058,8 @@ class WatchdogEngine:
             "thinking_sessions": thinking_sessions,
             "stalled_count": len(stalled_sessions),
             "action_taken": action_taken,
+            "external_gateway": ext_gw,
+            "eof_diagnosis": eof_diagnosis,
             "stats": dict(self._stats),
             "recent_events": recent_events[-12:],
             "config": public_config(cfg),
@@ -1045,6 +1163,7 @@ def get_watchdog_status(auto_start: bool = True, force_probe: bool = False) -> d
 
 def manual_break_connections(client: MihomoClient | None = None) -> dict[str, Any]:
     cfg = load_config()
+    ext_gw = _detect_external_gateway_clue(time.time(), cfg)
     cli = client or MihomoClient()
     try:
         conns = cli.get_target_connections(cfg=cfg)
@@ -1059,6 +1178,8 @@ def manual_break_connections(client: MihomoClient | None = None) -> dict[str, An
         if closed > 0
         else f"No active Google API connections found on {node}."
     )
+    if closed > 0 and ext_gw["detected"]:
+        msg += f" Note: external gateway clue ({ext_gw['proxy_hint']}) active; closing shared connections may also reset concurrent streams."
     if closed > 0:
         append_event({"kind": "manual_break", "closed": closed, "node": node, "message": msg})
         st = read_state()

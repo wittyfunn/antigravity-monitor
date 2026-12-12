@@ -114,10 +114,27 @@ type WatchdogConfig = {
   max_breaks_per_turn: number;
   max_stop_retries: number;
   notify_desktop?: boolean;
+  respect_external_gateway?: boolean;
   proxy_mode?: 'auto' | 'custom' | 'disabled';
   controller_url?: string;
   has_secret?: boolean;
   proxy_group?: string;
+};
+
+type ExternalGatewayClue = {
+  detected: boolean;
+  proxy_hint?: string;
+  has_custom_ca?: boolean;
+  source?: string;
+  auto_break_muted?: boolean;
+};
+
+type EofDiagnosis = {
+  suspected_short_idle: boolean;
+  short_idle_eof_count_30m: number;
+  recent_eof_count_30m: number;
+  affected_sessions: number;
+  last_phase_sec?: number | null;
 };
 
 type WatchdogState = {
@@ -134,6 +151,8 @@ type WatchdogState = {
   recent_log_errors_15m?: number;
   stalled_count?: number;
   thinking_sessions?: { conversation_id: string; thinking_sec: number; stalled: boolean }[];
+  external_gateway?: ExternalGatewayClue;
+  eof_diagnosis?: EofDiagnosis;
   stats?: { auto_breaks?: number; manual_breaks?: number; stop_continues?: number; last_break_at?: string | null };
   recent_events?: { ts: string; kind: string; message: string }[];
   config?: WatchdogConfig;
@@ -193,6 +212,7 @@ const wdAutoContLabelEl = $<HTMLSpanElement>('wd-auto-cont-label');
 const wdOpenSettingsBtn = $<HTMLButtonElement>('wd-open-settings');
 const wdBreakBtn = $<HTMLButtonElement>('wd-break-btn');
 const wdBreakLabelEl = $<HTMLSpanElement>('wd-break-label');
+const wdHintsEl = $<HTMLDivElement>('wd-hints');
 const wdEventsEl = $<HTMLDivElement>('wd-events');
 const feedScrollEl = $<HTMLDivElement>('feed-scroll');
 const feedBodyEl = $<HTMLDivElement>('feed-body');
@@ -217,6 +237,7 @@ const wdProxyGroupEl = $<HTMLInputElement>('wd-proxy-group');
 const wdStallThrEl = $<HTMLInputElement>('wd-stall-thr');
 const wdStallThrValEl = $<HTMLSpanElement>('wd-stall-thr-val');
 const wdNotifyEl = $<HTMLInputElement>('wd-notify');
+const wdRespectGwEl = $<HTMLInputElement>('wd-respect-gw');
 const wdSaveBtn = $<HTMLButtonElement>('wd-save-btn');
 
 const DEFAULT_PREFS: UiPrefs = {
@@ -417,6 +438,7 @@ function applyStaticLabels() {
   wdProxyGroupEl.placeholder = t('phProxyGroup');
   $('lbl-stall-thr').textContent = t('lblStallThr');
   $('lbl-notify').textContent = t('lblNotify');
+  $('lbl-respect-gw').textContent = t('lblRespectExtGw');
   wdSaveBtn.textContent = t('btnSaveWd');
 
   settingsDrawerEl.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
@@ -449,6 +471,7 @@ function syncWatchdogForm(force = false) {
     wdStallThrEl.value = String(thr);
     wdStallThrValEl.textContent = `${thr}s`;
     wdNotifyEl.checked = cfg.notify_desktop !== false;
+    wdRespectGwEl.checked = cfg.respect_external_gateway !== false;
     wdCustomFieldsEl.hidden = (cfg.proxy_mode || 'auto') === 'disabled';
   }
 }
@@ -601,10 +624,14 @@ function renderWatchdog(w: WatchdogState | null) {
   const level = w.status_level || (w.proxy_ok ? 'ok' : 'standby');
   wdBarEl.dataset.level = level;
 
-  // Auto-expand on warn/danger; stay sleek 1-line strip otherwise unless user toggled
+  const extGw = w.external_gateway;
+  const eofDiag = w.eof_diagnosis;
+  const hasShortIdleAlert = Boolean(eofDiag?.suspected_short_idle);
+
+  // Auto-expand on warn/danger/short-idle diagnostic; stay sleek 1-line strip otherwise unless user toggled
   const shouldOpen = watchdogExpanded !== null
     ? watchdogExpanded
-    : (level === 'warn' || level === 'danger' || prefs.watchdog_view === 'expanded');
+    : (level === 'warn' || level === 'danger' || hasShortIdleAlert || prefs.watchdog_view === 'expanded');
   wdBarEl.classList.toggle('is-collapsed', !shouldOpen);
   wdDrawerEl.hidden = !shouldOpen;
   wdExpandBtn.setAttribute('aria-expanded', String(shouldOpen));
@@ -619,9 +646,10 @@ function renderWatchdog(w: WatchdogState | null) {
 
   // Only show manual Reset button when a proxy controller is actually connected
   wdBreakBtn.hidden = !w.proxy_ok;
+  wdBreakBtn.title = extGw?.detected ? t('wdBreakSharedTitle') : t('wdBreakTitle');
 
   const cfg = w.config;
-  const autoBreakOn = cfg ? Boolean(cfg.enabled && cfg.auto_break_zombie) : true;
+  const autoBreakOn = cfg ? Boolean(cfg.enabled && cfg.auto_break_zombie && !extGw?.auto_break_muted) : true;
   const autoContOn = cfg ? Boolean(cfg.enabled && cfg.auto_continue_on_error) : true;
   wdAutoBreakBtn.classList.toggle('is-on', autoBreakOn);
   wdAutoBreakBtn.setAttribute('aria-pressed', String(autoBreakOn));
@@ -643,7 +671,7 @@ function renderWatchdog(w: WatchdogState | null) {
     parts.push(`${t('wdConns')} ${w.google_conns_count}`);
     const maxThink = (w.thinking_sessions || []).reduce((m, s) => Math.max(m, s.thinking_sec || 0), 0);
     const thr = cfg?.stall_threshold_sec || 135;
-    if (w.stalled_count && w.stalled_count > 0) {
+    if (w.stalled_count && w.stalled_count > 0 && !extGw?.auto_break_muted) {
       parts.push(`${t('wdStalled')} ${Math.round(maxThink)}s/${thr}s · ${t('wdDownlinkIdle')} ${Math.round(w.downlink_idle_sec)}s`);
     } else if (maxThink >= 20) {
       parts.push(`${t('wdThinking')} ${Math.round(maxThink)}s · ${t('wdDownlinkIdle')} ${Math.round(w.downlink_idle_sec)}s`);
@@ -656,7 +684,35 @@ function renderWatchdog(w: WatchdogState | null) {
       parts.push(`${t('wdRecovered')} ${autoBreaks}/${stopConts}`);
     }
   }
+  if (extGw?.detected) {
+    parts.push(extGw.auto_break_muted ? t('wdExtGwShort') : t('wdExtGwClue'));
+  }
+  if (hasShortIdleAlert) {
+    parts.push(t('wdShortIdleTag'));
+  }
   wdSummaryEl.textContent = parts.join(' · ');
+
+  const hints: { tone: 'info' | 'warn'; text: string }[] = [];
+  if (extGw?.detected) {
+    const hintStr = extGw.proxy_hint || 'AGY_LLM_GATEWAY_PROXY_URL';
+    hints.push({
+      tone: 'info',
+      text: extGw.auto_break_muted
+        ? t('wdExtGwMutedHint', { hint: hintStr })
+        : t('wdExtGwActiveHint', { hint: hintStr }),
+    });
+  }
+  if (hasShortIdleAlert && eofDiag) {
+    const secStr = typeof eofDiag.last_phase_sec === 'number' ? `${Math.round(eofDiag.last_phase_sec)}` : '?';
+    hints.push({
+      tone: 'warn',
+      text: t('wdShortIdleHint', { n: eofDiag.short_idle_eof_count_30m, sec: secStr }),
+    });
+  }
+  wdHintsEl.hidden = hints.length === 0;
+  wdHintsEl.innerHTML = hints
+    .map((h) => `<div class="wd-hint" data-tone="${h.tone}">${escapeHtml(h.text)}</div>`)
+    .join('');
 
   const events = (w.recent_events || []).slice(-6).reverse();
   wdEventsEl.innerHTML = events.length
@@ -1292,6 +1348,7 @@ wdCtrlUrlEl.addEventListener('input', () => { wdFormDirty = true; });
 wdCtrlSecretEl.addEventListener('input', () => { wdFormDirty = true; });
 wdProxyGroupEl.addEventListener('input', () => { wdFormDirty = true; });
 wdNotifyEl.addEventListener('change', () => { wdFormDirty = true; });
+wdRespectGwEl.addEventListener('change', () => { wdFormDirty = true; });
 wdStallThrEl.addEventListener('input', () => {
   wdFormDirty = true;
   wdStallThrValEl.textContent = `${wdStallThrEl.value}s`;
@@ -1303,6 +1360,7 @@ wdSaveBtn.addEventListener('click', () => {
     proxy_group: wdProxyGroupEl.value.trim(),
     threshold_sec: Number(wdStallThrEl.value),
     notify_desktop: wdNotifyEl.checked,
+    respect_external_gateway: wdRespectGwEl.checked,
   };
   const sec = wdCtrlSecretEl.value.trim();
   if (sec) payload.controller_secret = sec;

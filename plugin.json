@@ -1,7 +1,7 @@
 {
   "name": "antigravity-monitor",
   "displayName": "Antigravity Monitor",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "logo": "assets/logo.svg",
   "description": "Real-time side-pane activity monitor & anti-freeze watchdog for Google Antigravity: live thinking/tool telemetry, token & compact gauge, red/green Git diff, and optional Mihomo zombie-stream auto-recovery. / 反重力原生实时监控面板与防卡死守护。",
   "suggestedPrompts": [

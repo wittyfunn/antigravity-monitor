@@ -35,6 +35,39 @@ function dataDir() {
 
 const NET_ERROR_RE = /(unexpected\s+eof|\beof\b|use of closed network connection|connection reset|stream idle timeout|context deadline exceeded|i\/o timeout|wsarecv|wsasend|proxyconnect)/i;
 
+function sanitizeGatewayProxyHint(raw) {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, '').trim();
+  if (!cleaned) return '';
+  try {
+    const candidate = cleaned.includes('://') ? cleaned : `http://${cleaned}`;
+    const u = new URL(candidate);
+    const scheme = u.protocol.replace(':', '').toLowerCase();
+    if (!['http', 'https', 'socks5', 'socks4', 'socks'].includes(scheme) || !u.hostname) return '';
+    const host = u.hostname.includes(':') && !u.hostname.startsWith('[') ? `[${u.hostname}]` : u.hostname;
+    return `${scheme}://${host}${u.port ? `:${u.port}` : ''}`.slice(0, 120);
+  } catch {
+    return '';
+  }
+}
+
+function readExternalGatewayClue() {
+  const proxyHint = sanitizeGatewayProxyHint(process.env.AGY_LLM_GATEWAY_PROXY_URL || '');
+  const hasCustomCa = Boolean(
+    (process.env.AGY_LLM_GATEWAY_CA_CERT || '').trim() || (process.env.AGY_CA_CERT || '').trim()
+  );
+  return { proxyHint, hasCustomCa };
+}
+
+function computePhaseElapsedSec(prev, nowMs) {
+  if (!prev || prev.phase !== 'thinking' || typeof prev.phase_started_at !== 'string') return null;
+  const startedMs = Date.parse(prev.phase_started_at);
+  if (!Number.isFinite(startedMs)) return null;
+  const diff = (nowMs - startedMs) / 1000;
+  if (diff < 0 || diff > 3600) return null;
+  return Math.round(diff * 10) / 10;
+}
+
 function readExisting(filePath) {
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -109,9 +142,12 @@ function main() {
   if (!validId(cid)) return {};
 
   const event = typeof payload.hookEventName === 'string' ? payload.hookEventName : '';
-  const now = new Date().toISOString();
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
+  const nowMs = nowDate.getTime();
   const target = path.join(liveDir(), `${cid}.json`);
   const prev = readExisting(target);
+  const gwClue = readExternalGatewayClue();
 
   const workspaces = Array.isArray(payload.workspacePaths)
     ? payload.workspacePaths.filter((v) => typeof v === 'string' && v.trim()).slice(0, 8)
@@ -131,6 +167,8 @@ function main() {
     model_name: (typeof payload.modelName === 'string' && payload.modelName) || prev.model_name || '',
     last_user_input: userInput || prev.last_user_input || '',
     first_user_input: prev.first_user_input || userInput || '',
+    external_gateway_proxy: gwClue.proxyHint,
+    external_gateway_has_ca: gwClue.hasCustomCa,
   };
 
   if (typeof payload.invocationNum === 'number') {
@@ -177,6 +215,7 @@ function main() {
     const wdCfg = readWatchdogConfig();
     const usedRetries = typeof prev.auto_continue_count === 'number' ? prev.auto_continue_count : 0;
     const isNetErr = reason === 'ERROR' && NET_ERROR_RE.test(errText);
+    const phaseElapsedSec = isNetErr ? computePhaseElapsedSec(prev, nowMs) : null;
     if (
       isNetErr &&
       wdCfg.enabled &&
@@ -196,6 +235,7 @@ function main() {
         conversation_id: cid,
         attempt,
         max_attempts: wdCfg.max_stop_retries,
+        phase_elapsed_sec: phaseElapsedSec,
         message: msg,
       };
     } else if (reason === 'USER_CANCELED') {
@@ -204,6 +244,14 @@ function main() {
     } else if (reason === 'ERROR' || errText) {
       next.state = 'failed';
       next.phase = 'error';
+      if (isNetErr) {
+        pendingContinueEvent = {
+          kind: 'net_eof',
+          conversation_id: cid,
+          phase_elapsed_sec: phaseElapsedSec,
+          message: `Network stream interrupted (${errText.slice(0, 80)}).`,
+        };
+      }
     } else if (!fullyIdle) {
       next.state = 'running';
       next.phase = 'background';

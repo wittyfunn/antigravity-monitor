@@ -462,6 +462,22 @@ pre, code { font-family: var(--mono); font-variant-ligatures: var(--fvl); font-f
 .wd-break-btn:disabled { opacity: .55; cursor: not-allowed; }
 .wd-break-btn[hidden] { display: none; }
 
+.wd-hints {
+  display: flex; flex-direction: column; gap: 5px;
+}
+.wd-hints[hidden] { display: none; }
+.wd-hint {
+  padding: 6px 8px; border-radius: var(--r-sm);
+  font-size: 11px; line-height: 1.45; word-break: break-word;
+  border: 1px solid var(--border); background: var(--surface-subtle); color: var(--ink-2);
+}
+.wd-hint[data-tone="info"] {
+  background: var(--cyan-soft); border-color: rgba(78, 186, 212, .32); color: var(--ink);
+}
+.wd-hint[data-tone="warn"] {
+  background: var(--amber-soft); border-color: rgba(245, 188, 77, .36); color: var(--amber);
+}
+
 .wd-events {
   display: flex; flex-direction: column; gap: 4px;
   max-height: 120px; overflow-y: auto;
