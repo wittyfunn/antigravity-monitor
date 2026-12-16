@@ -172,6 +172,10 @@ class AntigravityMonitorTests(unittest.TestCase):
         saved = session_reader.save_ui_prefs({"lang": "en", "compact_threshold": 120000})
         self.assertEqual(saved["lang"], "en")
         self.assertEqual(saved["compact_threshold"], 120000)
+        saved_tw = session_reader.save_ui_prefs({"lang": "zh-TW"})
+        self.assertEqual(saved_tw["lang"], "zh-TW")
+        saved_invalid = session_reader.save_ui_prefs({"lang": "xx-INVALID"})
+        self.assertEqual(saved_invalid["lang"], "auto")
 
         items = session_reader.list_sessions(10)
         self.assertEqual(items[0]["session_id"], cid)
@@ -229,7 +233,7 @@ class AntigravityMonitorTests(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
             {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "ui://antigravity-monitor/monitor.html"}},
-            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "app_save_preferences", "arguments": {"lang": "zh", "accent_tone": "iris"}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "app_save_preferences", "arguments": {"lang": "zh-TW", "accent_tone": "iris"}}},
             {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "open_antigravity_monitor", "arguments": {"limit": 10}}},
         ]
         proc = subprocess.run(
@@ -245,6 +249,8 @@ class AntigravityMonitorTests(unittest.TestCase):
         self.assertIn("app_save_preferences", tool_names)
         self.assertIn("app_copy_clipboard", tool_names)
         self.assertIn("<!doctype html>", responses[3]["result"]["contents"][0]["text"])
+        self.assertIn('<option value="zh-TW">繁體中文</option>', responses[3]["result"]["contents"][0]["text"])
+        self.assertEqual(responses[4]["result"]["structuredContent"]["prefs"]["lang"], "zh-TW")
         self.assertEqual(responses[4]["result"]["structuredContent"]["prefs"]["accent_tone"], "iris")
         self.assertIn("prefs", responses[5]["result"]["structuredContent"])
 

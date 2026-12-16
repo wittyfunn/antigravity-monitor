@@ -95,7 +95,7 @@ type PrismTheme = {
 };
 
 type UiPrefs = {
-  lang: 'auto' | 'zh' | 'en';
+  lang: 'auto' | 'zh' | 'zh-TW' | 'en';
   theme: 'auto' | 'dark' | 'light';
   palette: 'auto' | 'obsidian' | 'warm' | 'host';
   light_preset: 'auto' | 'crystal' | 'alabaster';
@@ -323,7 +323,8 @@ function fmtClock(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-US', {
+  const locale = lang === 'zh-TW' ? 'zh-TW' : lang === 'zh' ? 'zh-CN' : 'en-US';
+  return d.toLocaleTimeString(locale, {
     hour12: false,
     hour: '2-digit',
     minute: '2-digit',
@@ -360,7 +361,7 @@ function applyEffectiveThemeAndTokens() {
   const effectiveTheme = prefs.theme === 'auto' ? hostTheme : prefs.theme;
   const root = document.documentElement;
   root.dataset.theme = effectiveTheme;
-  root.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  root.lang = lang === 'zh-TW' ? 'zh-TW' : lang === 'zh' ? 'zh-CN' : 'en';
 
   const palette = prefs.palette !== 'auto' ? prefs.palette : prismTheme.palette || 'obsidian';
   const lightPreset = prefs.light_preset !== 'auto' ? prefs.light_preset : prismTheme.light_preset || 'crystal';
@@ -402,7 +403,7 @@ function applyStaticLabels() {
   followLongEl.textContent = t('followLong');
   followLabelEl.textContent = t('followLabel');
   followBtnEl.title = t('followTitle');
-  langBtnEl.textContent = lang === 'zh' ? 'EN' : '中';
+  langBtnEl.textContent = lang === 'zh' ? '繁' : lang === 'zh-TW' ? 'EN' : '简';
   themeBtnEl.title = t('themeTitle');
   settingsBtnEl.title = t('settingsTitle');
   refreshBtnEl.title = t('refreshTitle');
@@ -1311,7 +1312,7 @@ gitBtnEl.addEventListener('click', () => {
 });
 
 langBtnEl.addEventListener('click', () => {
-  const next: Lang = lang === 'zh' ? 'en' : 'zh';
+  const next: Lang = lang === 'zh' ? 'zh-TW' : lang === 'zh-TW' ? 'en' : 'zh';
   void persistPrefs({ lang: next });
 });
 

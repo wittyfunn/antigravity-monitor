@@ -112,7 +112,7 @@ def load_ui_prefs() -> dict[str, Any]:
     raw = _read_json(prefs_path())
     prefs = dict(DEFAULT_UI_PREFS)
     allowed: dict[str, tuple[str, ...]] = {
-        "lang": ("auto", "zh", "en"),
+        "lang": ("auto", "zh", "zh-TW", "en"),
         "theme": ("auto", "dark", "light"),
         "palette": ("auto", "obsidian", "warm", "host"),
         "light_preset": ("auto", "crystal", "alabaster"),
